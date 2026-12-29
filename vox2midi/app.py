@@ -70,6 +70,9 @@ class MainWindow(QMainWindow):
         top = self._panel()
         form = QFormLayout(top)
         self.input_combo = QComboBox()
+        self.speed_combo = QComboBox()
+        self.speed_combo.addItem("Fast", True)
+        self.speed_combo.addItem("Safe (if the sound crackles or drops out)", False)
         self.output_combo = QComboBox()
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Melody", "Bass"])
@@ -78,6 +81,7 @@ class MainWindow(QMainWindow):
         self.key_combo = QComboBox()
         self.key_combo.addItems(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"])
         form.addRow("Microphone", self.input_combo)
+        form.addRow("Microphone speed", self.speed_combo)
         form.addRow("MIDI output", self.output_combo)
         form.addRow("Input mode", self.mode_combo)
         form.addRow("Pitch correction", self.scale_combo)
@@ -203,7 +207,8 @@ class MainWindow(QMainWindow):
             if self.mode_combo.currentText() == "Bass":
                 self.engine.min_hz = min(self.engine.min_hz, 40.0)
                 self.engine.max_hz = min(self.engine.max_hz, 400.0)
-            self.engine.start(self.input_combo.currentData())
+            self.engine.start(self.input_combo.currentData(), fast=self.speed_combo.currentData())
+            self.mic_delay_ms = self.engine.audio.latency_ms
             self.start_button.setEnabled(False)
             self.stop_button.setEnabled(True)
             self.status.setText("● LISTENING")
@@ -222,7 +227,8 @@ class MainWindow(QMainWindow):
             self.note_label.setText(self.engine.current_name)
             hz = self.engine.current_hz
             self.hz_label.setText(f"{hz:.1f} Hz  ·  confidence {self.engine.confidence:.2f}" if hz else "Listening for a stable pitch…")
-            self.level_label.setText(f"Input level: {min(100, int(self.engine.level * 500))}%")
+            delay = f"  ·  Microphone delay: {self.mic_delay_ms:.0f} ms" if self.mic_delay_ms else ""
+            self.level_label.setText(f"Input level: {min(100, int(self.engine.level * 500))}%{delay}")
             events = list(self.engine.events_view)
             self.events_label.setText("    ".join(f"{kind} {name}" for kind, name in events) or "No MIDI events yet")
         elif self.engine.error:

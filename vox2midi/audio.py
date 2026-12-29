@@ -7,25 +7,39 @@ import sounddevice as sd
 
 
 class AudioInput:
-    def __init__(self, device=None, samplerate=None, blocksize=1024):
+    def __init__(self, device=None, samplerate=None, fast=True):
         self.device = device
-        if samplerate is None:
-            # Many microphones (44.1 kHz interfaces, Bluetooth headsets) reject 48 kHz.
-            samplerate = sd.query_devices(device, "input")["default_samplerate"]
-        self.samplerate = int(samplerate)
-        self.blocksize = int(blocksize)
-        self.blocks: queue.Queue[np.ndarray] = queue.Queue(maxsize=32)
+        info = sd.query_devices(device, "input")
+        # Many microphones (44.1 kHz interfaces, Bluetooth headsets) reject 48 kHz.
+        self.samplerate = int(samplerate or info["default_samplerate"])
+        self.max_channels = int(info["max_input_channels"])
+        self.fast = fast
+        # Fast streams deliver very small blocks, so this is about a second of audio or more.
+        self.blocks: queue.Queue[np.ndarray] = queue.Queue(maxsize=1024)
         self.stream = None
         self.last_level = 0.0
         self.dropped_blocks = 0
 
     @staticmethod
     def devices():
-        result = []
-        for index, dev in enumerate(sd.query_devices()):
-            if int(dev.get("max_input_channels", 0)) > 0:
-                result.append((index, dev["name"]))
-        return result
+        apis = sd.query_hostapis()
+        found = [(index, dev) for index, dev in enumerate(sd.query_devices())
+                 if int(dev.get("max_input_channels", 0)) > 0]
+        # Windows lists every microphone once per audio system. The older ones add
+        # 100 ms or more, so offer only the fast ones when they are there.
+        quick = [item for item in found if apis[item[1]["hostapi"]]["name"] in ("Windows WASAPI", "ASIO")]
+        found = quick or found
+        # The app selects the first entry: make that the system's default microphone.
+        defaults = {api["default_input_device"] for api in apis}
+        found.sort(key=lambda item: item[0] not in defaults)
+        return [(index, dev["name"]) for index, dev in found]
+
+    @property
+    def latency_ms(self):
+        """Microphone and driver delay as the audio system reports it, or None if unknown."""
+        latency = self.stream.latency if self.stream is not None else 0
+        # Some drivers report nonsense (JACK can return a day), so drop the impossible.
+        return latency * 1000 if 0 < latency < 2 else None
 
     def _callback(self, indata, frames, time_info, status):
         mono = np.asarray(indata[:, 0], dtype=np.float32).copy()
@@ -47,15 +61,35 @@ class AudioInput:
                 self.blocks.get_nowait()
             except queue.Empty:
                 break
-        self.stream = sd.InputStream(
+        # Fall back step by step: not every driver accepts the fast setting or mono.
+        speeds = ("low", "high") if self.fast else ("high",)
+        channel_counts = (1, self.max_channels) if self.max_channels > 1 else (1,)
+        error = None
+        for latency in speeds:
+            for channels in channel_counts:
+                try:
+                    self._open(latency, channels)
+                    return
+                except sd.PortAudioError as exc:
+                    error = error or exc
+        raise error
+
+    def _open(self, latency, channels):
+        stream = sd.InputStream(
             device=self.device,
-            channels=1,
+            channels=channels,
             samplerate=self.samplerate,
-            blocksize=self.blocksize,
+            blocksize=0,  # let the driver choose: a fixed size can add buffering
+            latency=latency,
             dtype="float32",
             callback=self._callback,
         )
-        self.stream.start()
+        try:
+            stream.start()
+        except sd.PortAudioError:
+            stream.close()
+            raise
+        self.stream = stream
 
     def read_block(self, timeout=0.01):
         try:
