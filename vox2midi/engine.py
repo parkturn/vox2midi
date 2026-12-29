@@ -9,7 +9,8 @@ import numpy as np
 
 from .audio import AudioInput
 from .midi import MidiRouter
-from .pitch import estimate_pitch, nearest_allowed_note, midi_name
+from .notes import DEFAULT_STABILITY_MS, NoteTracker
+from .pitch import PitchTracker, nearest_allowed_note, midi_name
 
 
 class Engine:
@@ -29,25 +30,18 @@ class Engine:
 
         self.min_hz = 65.0
         self.max_hz = 1000.0
-        self.sensitivity = 0.008
-        self.stability_ms = 45
+        self.sensitivity = 0.006
+        self.stability_ms = DEFAULT_STABILITY_MS
         self.scale = "Chromatic"
         self.key = "C"
-        self.last_candidate = None
-        self.candidate_since = 0.0
-        self.last_note_time = 0.0
-        self.silence_since = None
-        self.silence_release_ms = 90
         self.active_note = None
         self.stall_timeout_s = 1.0
 
-    def start(self, input_device, sample_rate=None, blocksize=1024):
+    def start(self, input_device, sample_rate=None, fast=True):
         if self.running:
             return
         self.error = None
-        self.last_candidate = None
-        self.silence_since = None
-        self.audio = AudioInput(input_device, sample_rate, blocksize)
+        self.audio = AudioInput(input_device, sample_rate, fast)
         self.audio.start()
         self.midi.begin_take()
         self.stop_event.clear()
@@ -57,9 +51,9 @@ class Engine:
 
     def _run(self):
         try:
-            # Analyze a rolling frame so each callback block has enough cycles for bass notes.
-            # 85 ms at any sample rate (4096 samples at 48 kHz).
-            history = np.zeros(round(self.audio.samplerate * 4096 / 48000), dtype=np.float32)
+            pitch = PitchTracker(self.audio.samplerate, self.min_hz, self.max_hz)
+            notes = NoteTracker(pitch.hop_seconds, self.stability_ms, self.scale, self.key,
+                                self.sensitivity)
             last_block_at = None
             while not self.stop_event.is_set():
                 block = self.audio.read_block(timeout=0.02)
@@ -69,46 +63,8 @@ class Engine:
                         raise RuntimeError("The microphone stopped sending audio. Press Stop, check it, then start again.")
                     continue
                 last_block_at = time.perf_counter()
-                n = min(len(block), len(history))
-                history[:-n] = history[n:]
-                history[-n:] = block[-n:]
-                freq, confidence, rms = estimate_pitch(
-                    history, self.audio.samplerate,
-                    self.min_hz, self.max_hz, self.sensitivity
-                )
-                now = time.perf_counter()
-                self.level = rms
-                self.confidence = confidence
-                self.current_hz = freq or 0.0
-
-                if freq is None:
-                    self.last_candidate = None
-                    if self.active_note is not None:
-                        if self.silence_since is None:
-                            self.silence_since = now
-                        elif (now - self.silence_since) * 1000 >= self.silence_release_ms:
-                            self.midi.note_off(self.active_note)
-                            self.events_view.appendleft(("OFF", midi_name(self.active_note)))
-                            self.active_note = None
-                    continue
-
-                self.silence_since = None
-                note = nearest_allowed_note(freq, self.scale, self.key)
-                self.current_name = midi_name(note)
-
-                if note != self.last_candidate:
-                    self.last_candidate = note
-                    self.candidate_since = now
-                    continue
-
-                stable_ms = (now - self.candidate_since) * 1000
-                if stable_ms >= self.stability_ms and note != self.active_note:
-                    # Approximate MIDI velocity from input level.
-                    velocity = int(np.clip(45 + rms * 1700, 45, 120))
-                    self.midi.note_on(note, velocity)
-                    self.active_note = note
-                    self.last_note_time = now
-                    self.events_view.appendleft(("ON", midi_name(note)))
+                for freq, confidence, rms in pitch.feed(block):
+                    self._handle_frame(notes, freq, confidence, rms)
         except Exception as exc:
             self.error = str(exc)
         finally:
@@ -119,6 +75,25 @@ class Engine:
                 pass
             self.active_note = None
             self.running = False
+
+    def _handle_frame(self, notes, freq, confidence, rms):
+        self.level = rms
+        self.confidence = confidence
+        self.current_hz = freq or 0.0
+        if freq is not None:
+            self.current_name = midi_name(nearest_allowed_note(freq, self.scale, self.key))
+
+        change = notes.update(freq, rms)
+        if change == "on":
+            # Approximate MIDI velocity from input level.
+            velocity = int(np.clip(45 + rms * 1700, 45, 120))
+            self.midi.note_on(notes.active, velocity)
+            self.active_note = notes.active
+            self.events_view.appendleft(("ON", midi_name(notes.active)))
+        elif change == "off":
+            self.midi.note_off(self.active_note)
+            self.events_view.appendleft(("OFF", midi_name(self.active_note)))
+            self.active_note = None
 
     def stop(self):
         self.stop_event.set()

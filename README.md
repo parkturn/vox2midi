@@ -8,7 +8,7 @@ This is an MVP foundation, not a production-ready polyphonic transcription syste
 
 - Cross-platform Python desktop UI (macOS and Windows; Linux may also work).
 - Microphone selection and live input level.
-- Autocorrelation-based monophonic pitch estimation.
+- Low-latency monophonic pitch tracking, updated every 3 ms.
 - Nearest-semitone pitch correction.
 - Optional scale-constrained correction (chromatic, major, natural minor).
 - MIDI output selection using Mido / python-rtmidi.
@@ -100,9 +100,10 @@ For quantized recording, enable Ableton's **Record Quantization** (for example, 
 - Audio callback does minimal work: it copies mono audio blocks into a thread-safe queue.
 - Pitch estimation and MIDI event generation happen on a worker thread.
 - The UI polls worker state on a Qt timer.
-- MIDI note transitions use hysteresis and minimum stability to reduce note chatter.
+- Each pitch is judged on 1.5 of its own periods (at least 10 ms), so low notes take longer to recognize than high ones.
+- The first note after silence and large leaps are confirmed quickly. A change to a neighboring note waits longer, because it is usually a wobble or slide. The stability setting scales all of these waits.
+- The microphone is opened with the driver's low-latency setting, falling back to the slower one if the driver refuses. On Windows only WASAPI and ASIO devices are listed when available.
 - Note Off is sent on silence, stop, device changes, and shutdown.
-- This implementation favors a small understandable prototype over ultra-low-latency DSP. Expect to tune block size and stability settings for your microphone and machine.
 
 ## Troubleshooting
 
@@ -111,11 +112,12 @@ For quantized recording, enable Ableton's **Record Quantization** (for example, 
 - **No sound in Ableton:** MIDI does not make sound by itself; load an instrument on an armed MIDI track.
 - **Notes flicker:** increase stability (ms) and use a quieter environment.
 - **Wrong octave:** adjust the minimum/maximum frequency range.
-- **Latency feels high:** lower the stability setting and use a wired microphone/interface.
+- **Latency feels high:** check the microphone delay shown under the detected note. Set **Microphone speed** to Fast, use a wired interface rather than Bluetooth, and lower the stability setting.
+- **Audio crackles or notes drop out:** set **Microphone speed** to Safe.
 
 ## Roadmap
 
-1. Better YIN/CREPE pitch estimator and confidence calibration.
+1. Pitch bend into notes, so slides sound at once without extra notes.
 2. Dedicated low-frequency bass tracker.
 3. Drum transient classifier and MIDI drum-map output.
 4. Native low-latency audio engine (JUCE/C++) if Python becomes the bottleneck.
