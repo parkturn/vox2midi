@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vox2midi"
+version = "0.1.0"
+description = "Cross-platform voice-to-MIDI desktop prototype"
+requires-python = ">=3.10"
+dependencies = [
+  "PySide6>=6.6",
+  "sounddevice>=0.4.6",
+  "numpy>=1.26",
+  "mido>=1.3",
+  "python-rtmidi>=1.5"
+]
+
+[project.scripts]
+vox2midi = "vox2midi.app:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["vox2midi*"]
