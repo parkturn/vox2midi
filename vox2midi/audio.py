@@ -7,8 +7,11 @@ import sounddevice as sd
 
 
 class AudioInput:
-    def __init__(self, device=None, samplerate=48000, blocksize=1024):
+    def __init__(self, device=None, samplerate=None, blocksize=1024):
         self.device = device
+        if samplerate is None:
+            # Many microphones (44.1 kHz interfaces, Bluetooth headsets) reject 48 kHz.
+            samplerate = sd.query_devices(device, "input")["default_samplerate"]
         self.samplerate = int(samplerate)
         self.blocksize = int(blocksize)
         self.blocks: queue.Queue[np.ndarray] = queue.Queue(maxsize=32)

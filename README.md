@@ -14,7 +14,8 @@ This is an MVP foundation, not a production-ready polyphonic transcription syste
 - MIDI output selection using Mido / python-rtmidi.
 - Immediate MIDI monitoring while humming or singing.
 - Note-event history and MIDI file export.
-- Adjustable input sensitivity, pitch range, note stability, and export quantization.
+- Adjustable pitch range and note stability.
+- Exported files are quantized to 1/16 notes at 120 BPM (not yet adjustable in the UI).
 
 ## Important limitation
 
@@ -22,7 +23,7 @@ This prototype is monophonic: it follows one dominant pitch at a time. It does n
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.10 to 3.12 recommended. `python-rtmidi` has no prebuilt package for newer versions, so there pip compiles it and needs a C++ compiler (macOS: `xcode-select --install`; Windows: Visual Studio Build Tools).
 - A microphone
 - A MIDI output:
   - macOS: enable IAC Driver in Audio MIDI Setup.
@@ -51,7 +52,16 @@ pip install -e .
 vox2midi
 ```
 
-If `python-rtmidi` fails to install on a particular machine, install the platform's compiler/build tools and retry.
+### Linux
+Install the system libraries first: `sudo apt install libportaudio2 libasound2-dev`.
+
+If `python-rtmidi` fails to install, use Python 3.12 or install a compiler (see Requirements).
+
+### Tests
+```bash
+pip install -e ".[dev]"
+pytest
+```
 
 ## Ableton setup
 
@@ -83,7 +93,7 @@ For quantized recording, enable Ableton's **Record Quantization** (for example, 
    - Major / Natural minor: nearest note in the selected key.
 5. Press **Start** and hum or sing one note at a time.
 6. Press **Stop** to close any active MIDI note.
-7. Use **Export MIDI** to save a `.mid` file. Export quantization can be set independently.
+7. Use **Export MIDI** to save a `.mid` file. Notes are snapped to a 1/16 grid at 120 BPM.
 
 ## Design notes
 
@@ -96,12 +106,12 @@ For quantized recording, enable Ableton's **Record Quantization** (for example, 
 
 ## Troubleshooting
 
-- **No microphone devices:** check OS microphone permissions and restart the app.
+- **No microphone devices, or input level stays at 0%:** check OS microphone permissions and restart the app. On macOS the permission belongs to the app you launched from, such as Terminal.
 - **No MIDI outputs:** enable IAC Driver (macOS) or create a loopMIDI port (Windows).
 - **No sound in Ableton:** MIDI does not make sound by itself; load an instrument on an armed MIDI track.
-- **Notes flicker:** increase stability (ms), reduce sensitivity, and use a quieter environment.
+- **Notes flicker:** increase stability (ms) and use a quieter environment.
 - **Wrong octave:** adjust the minimum/maximum frequency range.
-- **Latency feels high:** try a 128-sample audio block, lower the stability setting, and use a wired microphone/interface.
+- **Latency feels high:** lower the stability setting and use a wired microphone/interface.
 
 ## Roadmap
 

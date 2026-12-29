@@ -39,11 +39,14 @@ class Engine:
         self.silence_since = None
         self.silence_release_ms = 90
         self.active_note = None
+        self.stall_timeout_s = 1.0
 
-    def start(self, input_device, sample_rate=48000, blocksize=1024):
+    def start(self, input_device, sample_rate=None, blocksize=1024):
         if self.running:
             return
         self.error = None
+        self.last_candidate = None
+        self.silence_since = None
         self.audio = AudioInput(input_device, sample_rate, blocksize)
         self.audio.start()
         self.midi.begin_take()
@@ -55,11 +58,17 @@ class Engine:
     def _run(self):
         try:
             # Analyze a rolling frame so each callback block has enough cycles for bass notes.
-            history = np.zeros(4096, dtype=np.float32)
+            # 85 ms at any sample rate (4096 samples at 48 kHz).
+            history = np.zeros(round(self.audio.samplerate * 4096 / 48000), dtype=np.float32)
+            last_block_at = None
             while not self.stop_event.is_set():
                 block = self.audio.read_block(timeout=0.02)
                 if block is None:
+                    if last_block_at is not None and time.perf_counter() - last_block_at > self.stall_timeout_s:
+                        # Ending the run releases the held note instead of leaving it droning.
+                        raise RuntimeError("The microphone stopped sending audio. Press Stop, check it, then start again.")
                     continue
+                last_block_at = time.perf_counter()
                 n = min(len(block), len(history))
                 history[:-n] = history[n:]
                 history[-n:] = block[-n:]

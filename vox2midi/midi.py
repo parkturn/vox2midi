@@ -73,21 +73,52 @@ class MidiRouter:
             for channel in range(16):
                 self.port.send(mido.Message("control_change", channel=channel, control=123, value=0))
 
+    def _notes(self):
+        """Pair recorded events into (start, end, note, velocity, channel)."""
+        notes = []
+        held = None
+        for seconds, kind, note, velocity, channel in list(self.events):
+            if kind == "on":
+                held = (seconds, note, velocity, channel)
+            elif held is not None and held[1] == note:
+                notes.append((held[0], seconds, note, held[2], channel))
+                held = None
+        if held is not None:  # Exported while a note is still sounding.
+            start, note, velocity, channel = held
+            notes.append((start, self._time(), note, velocity, channel))
+        return notes
+
     def export(self, path, quantize_beats=0.0, bpm=120.0):
         """Export recorded events; optional quantization grid in beats (e.g. 0.25=16th)."""
         if not self.events:
             raise ValueError("There are no MIDI events to export yet.")
         ticks_per_beat = 480
         seconds_per_beat = 60.0 / max(1.0, float(bpm))
+        grid = max(1, round((quantize_beats or 0) * ticks_per_beat))
+
+        def to_ticks(seconds):
+            return round(seconds / seconds_per_beat * ticks_per_beat / grid) * grid
+
+        # Quantize whole notes rather than separate events. Otherwise a note shorter
+        # than half a grid step ends on the tick it starts on and hangs on import.
+        notes = []
+        for start, end, note, velocity, channel in self._notes():
+            on = max(0, to_ticks(start))
+            off = max(on + grid, to_ticks(end))
+            if notes and notes[-1][0] == on:
+                # Two notes landed on one grid step: keep the longer (usually the
+                # shorter one is a slide into it).
+                if notes[-1][1] >= off:
+                    continue
+                notes.pop()
+            elif notes:
+                notes[-1][1] = min(notes[-1][1], on)
+            notes.append([on, off, note, velocity, channel])
+
         absolute = []
-        for seconds, kind, note, velocity, channel in self.events:
-            beats = seconds / seconds_per_beat
-            if quantize_beats and quantize_beats > 0:
-                beats = round(beats / quantize_beats) * quantize_beats
-            ticks = max(0, round(beats * ticks_per_beat))
-            msg = mido.Message("note_on" if kind == "on" else "note_off",
-                               note=note, velocity=velocity, channel=channel, time=0)
-            absolute.append((ticks, msg))
+        for on, off, note, velocity, channel in notes:
+            absolute.append((on, mido.Message("note_on", note=note, velocity=velocity, channel=channel)))
+            absolute.append((off, mido.Message("note_off", note=note, velocity=0, channel=channel)))
         absolute.sort(key=lambda item: (item[0], 0 if item[1].type == "note_off" else 1))
         track = mido.MidiTrack()
         midi_file = mido.MidiFile(ticks_per_beat=ticks_per_beat)
