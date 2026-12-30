@@ -6,7 +6,6 @@
 //! The API needs Windows 11 25H2. Until it is part of Windows, `Windows.Devices.Midi2.dll`
 //! must sit next to the app; the installer puts it there.
 
-use std::sync::OnceLock;
 use windows_core::imp::FactoryCache;
 use windows_core::{Interface, HSTRING};
 
@@ -17,18 +16,25 @@ const LIVE_END: &str = "Vox2MIDI";
 /// Older versions have a MIDI service that only partly works, which Microsoft doesn't support.
 const FIRST_BUILD: u32 = 26200;
 
-/// Whether this computer can create the port. The first call can take a moment.
-pub fn available() -> bool {
-    static AVAILABLE: OnceLock<bool> = OnceLock::new();
-    *AVAILABLE.get_or_init(|| {
-        windows_version::OsVersion::current().build >= FIRST_BUILD
-            && unsafe { api::service_available() }.unwrap_or(false)
-    })
+/// Whether this version of Windows can create the port at all.
+pub fn supported() -> bool {
+    windows_version::OsVersion::current().build >= FIRST_BUILD
 }
 
 /// Creates the pair. It stays until Windows restarts its MIDI service, so Live keeps its
-/// connection while the app restarts. Create it only when it isn't there yet.
+/// connection while the app restarts. Create it only when it isn't there yet. The error says
+/// why it didn't work, in words for the person using the app.
 pub fn create() -> Result<(), String> {
+    if !supported() {
+        let build = windows_version::OsVersion::current().build;
+        return Err(format!("Vox2MIDI can make its own MIDI port on Windows 11 25H2 (build {FIRST_BUILD}) or newer. This is build {build}."));
+    }
+    let problem = |reason: String| format!("Windows didn't make the MIDI port. {reason}");
+    match unsafe { api::service_available() } {
+        Ok(true) => {}
+        Ok(false) => return Err(problem("Its MIDI service isn't running.".into())),
+        Err(error) => return Err(problem(error.to_string())),
+    }
     let end = |name: &str, id: &str| unsafe {
         api::define(&name.into(), &"Vox2MIDI plays your voice as notes.".into(), &id.into())
     };
@@ -38,8 +44,8 @@ pub fn create() -> Result<(), String> {
     });
     match created {
         Ok(None) => Ok(()),
-        Ok(Some(problem)) => Err(problem.to_string_lossy()),
-        Err(error) => Err(error.to_string()),
+        Ok(Some(reason)) => Err(problem(reason.to_string_lossy())),
+        Err(error) => Err(problem(error.to_string())),
     }
 }
 

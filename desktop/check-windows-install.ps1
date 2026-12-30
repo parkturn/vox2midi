@@ -18,6 +18,19 @@ public static class Midi {
   }
 }
 "@
+# Some apps list ports through the newer Windows Runtime API, with names of its own.
+function RuntimeInputs {
+  powershell.exe -NoProfile -Command {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $null = [Windows.Devices.Midi.MidiInPort, Windows.Devices.Midi, ContentType=WindowsRuntime]
+    $null = [Windows.Devices.Enumeration.DeviceInformation, Windows.Devices.Enumeration, ContentType=WindowsRuntime]
+    $search = [Windows.Devices.Enumeration.DeviceInformation]::FindAllAsync([Windows.Devices.Midi.MidiInPort]::GetDeviceSelector())
+    $wait = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }
+    $task = $wait.MakeGenericMethod([Windows.Devices.Enumeration.DeviceInformationCollection]).Invoke($null, @($search))
+    $null = $task.Wait(10000)
+    ($task.Result | ForEach-Object Name) -join ", "
+  }
+}
 function Inputs { @([Midi]::Inputs()) }
 
 Start-Process $Setup -ArgumentList "/S" -Wait
@@ -37,6 +50,7 @@ foreach ($run in 1, 2) {
   Start-Sleep 3
   $ports = Inputs
   Write-Output "Run ${run}, app open: $($ports -join ', ')"
+  Write-Output "Run ${run}, Windows Runtime ports: $(RuntimeInputs)"
   if (@($ports -eq "Vox2MIDI").Count -ne 1) { throw "Live should see exactly one Vox2MIDI port." }
   if ($process.HasExited) { throw "The app closed by itself." }
   Stop-Process $process

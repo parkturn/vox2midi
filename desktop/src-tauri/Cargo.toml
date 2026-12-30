@@ -15,3 +15,4 @@ tauri-build = { version = "2", features = [] }
 vox2midi-engine = { path = "../engine" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
+open = "5.4.5"

@@ -27,6 +27,10 @@ impl Performer {
         self.time
     }
 
+    pub fn held(&self) -> Option<u8> {
+        self.notes.active()
+    }
+
     pub fn set(&mut self, settings: NoteSettings) {
         self.min_level = settings.min_level;
         self.notes.set(settings);

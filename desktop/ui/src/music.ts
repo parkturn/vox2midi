@@ -10,7 +10,8 @@ type Key = Pick<Settings, "key" | "scale">;
 
 const spelling = ({ key, scale }: Key) => (scale !== "all" && FLAT_KEYS[scale].includes(key) ? FLATS : SHARPS);
 
-export const noteName = (note: number, key: Key) => spelling(key)[note % 12] + (Math.floor(note / 12) - 1);
+/** Named as in Live, where middle C (60) is C3. */
+export const noteName = (note: number, key: Key) => spelling(key)[note % 12] + (Math.floor(note / 12) - 2);
 
 export const inKey = (note: number, { key, scale }: Key) =>
   scale !== "all" && STEPS[scale].includes((((note - key) % 12) + 12) % 12);

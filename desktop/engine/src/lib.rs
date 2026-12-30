@@ -7,6 +7,7 @@
 mod microphone;
 mod midi;
 mod performer;
+mod sound;
 #[cfg(windows)]
 mod windows_port;
 mod worker;
@@ -17,7 +18,8 @@ use std::thread::JoinHandle;
 use vox2midi_core::{NoteSettings, Scale};
 
 pub use microphone::{microphones, Microphone};
-pub use midi::{outputs, own_port, OwnPort};
+pub use midi::{inputs, outputs, own_port, OwnPort};
+pub use sound::Instrument;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -32,6 +34,8 @@ pub struct Settings {
     pub scale: ScaleKind,
     /// 0 is quickest, 100 is steadiest.
     pub response: u8,
+    /// Also play the notes on a built-in instrument.
+    pub sound: Option<Instrument>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,7 +49,7 @@ pub enum ScaleKind {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { microphone: None, output: None, key: 0, scale: ScaleKind::All, response: 50 }
+        Self { microphone: None, output: None, key: 0, scale: ScaleKind::All, response: 50, sound: None }
     }
 }
 
@@ -84,6 +88,8 @@ pub struct Status {
     pub microphone_delay_ms: Option<f64>,
     pub output: Option<String>,
     pub output_problem: Option<String>,
+    /// Whether the built-in instrument is playing.
+    pub sound: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -131,6 +137,14 @@ impl Drop for Engine {
             let _ = thread.join();
         }
     }
+}
+
+/// The operating system, with the build number that decides what Windows can do.
+pub fn system() -> String {
+    #[cfg(windows)]
+    return format!("Windows build {}", windows_version::OsVersion::current().build);
+    #[cfg(not(windows))]
+    std::env::consts::OS.into()
 }
 
 #[cfg(test)]

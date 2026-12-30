@@ -3,6 +3,7 @@
 use crate::microphone::{self, Listening};
 use crate::midi::Output;
 use crate::performer::Performer;
+use crate::sound::Sound;
 use crate::{Event, Settings, Status};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -28,6 +29,8 @@ struct Worker {
     listening: Option<Listening>,
     performer: Option<Performer>,
     output: Option<Output>,
+    sound: Option<Sound>,
+    check_sound: Instant,
     opened: u64,
     heard_at: Instant,
     zeros: usize,
@@ -47,6 +50,8 @@ pub(crate) fn run(settings: Settings, inbox: Receiver<Command>, errors: Sender<C
         listening: None,
         performer: None,
         output: None,
+        sound: None,
+        check_sound: now,
         opened: 0,
         heard_at: now,
         zeros: 0,
@@ -84,6 +89,10 @@ impl Worker {
             self.release();
             self.output = None;
             self.retry_output = Instant::now();
+        }
+        if old.sound != self.settings.sound {
+            self.sound = None;
+            self.check_sound = Instant::now();
         }
         if old.microphone != self.settings.microphone {
             self.release();
@@ -133,6 +142,19 @@ impl Worker {
             self.heard_at = Instant::now();
             self.retry_microphone = self.heard_at + RETRY;
         }
+        if let Some(instrument) = self.settings.sound.filter(|_| now >= self.check_sound) {
+            self.check_sound = now + RETRY;
+            let held = self.performer.as_ref().and_then(Performer::held);
+            if self.sound.is_none() || (held.is_none() && self.sound.as_ref().is_some_and(Sound::moved)) {
+                self.sound = None;
+                self.sound = Sound::open(instrument).ok();
+                // Join in on a note that is already being sung.
+                if let (Some(sound), Some(note)) = (&mut self.sound, held) {
+                    sound.send([0x90, note, 90]);
+                }
+            }
+        }
+        status.sound = self.sound.is_some();
         self.report(status);
     }
 
@@ -150,7 +172,7 @@ impl Worker {
         let mut failed = None;
         let zeros = &mut self.zeros;
         let samples = chunk.into_iter().inspect(|s| *zeros = if *s == 0.0 { *zeros + 1 } else { 0 });
-        performer.feed(samples, &mut |m| send(&mut self.output, m, &mut failed), &mut self.on_event);
+        performer.feed(samples, &mut |m| send(&mut self.output, &mut self.sound, m, &mut failed), &mut self.on_event);
 
         let mut status = self.status.clone();
         // The driver's figure jitters, so keep the first one.
@@ -179,7 +201,7 @@ impl Worker {
     fn release(&mut self) {
         let Some(performer) = &mut self.performer else { return };
         let mut failed = None;
-        performer.release(&mut |m| send(&mut self.output, m, &mut failed), &mut self.on_event);
+        performer.release(&mut |m| send(&mut self.output, &mut self.sound, m, &mut failed), &mut self.on_event);
         let mut status = self.status.clone();
         self.output_failed(failed, &mut status);
         self.report(status);
@@ -202,7 +224,10 @@ impl Worker {
     }
 }
 
-fn send(output: &mut Option<Output>, message: [u8; 3], failed: &mut Option<String>) {
+fn send(output: &mut Option<Output>, sound: &mut Option<Sound>, message: [u8; 3], failed: &mut Option<String>) {
+    if let Some(sound) = sound {
+        sound.send(message);
+    }
     if let Some(Err(problem)) = output.as_mut().map(|o| o.send(message)) {
         *failed = Some(problem);
     }

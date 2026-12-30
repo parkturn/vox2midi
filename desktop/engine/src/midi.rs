@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 use crate::windows_port;
-use midir::{MidiOutput, MidiOutputConnection};
+use midir::{MidiInput, MidiOutput, MidiOutputConnection};
 
 const NAME: &str = "Vox2MIDI";
 
@@ -20,7 +20,7 @@ pub enum OwnPort {
 
 pub fn own_port() -> OwnPort {
     #[cfg(windows)]
-    return if windows_port::available() { OwnPort::Preview } else { OwnPort::No };
+    return if windows_port::supported() { OwnPort::Preview } else { OwnPort::No };
     #[cfg(unix)]
     OwnPort::Yes
 }
@@ -30,6 +30,12 @@ pub fn outputs() -> Vec<String> {
     let own = own_port() != OwnPort::No;
     // The app's own port shows up in the list too.
     midi.ports().iter().filter_map(|p| midi.port_name(p).ok()).filter(|name| !(own && name.starts_with(NAME))).collect()
+}
+
+/// What other apps can listen to, for finding out why one doesn't show Vox2MIDI.
+pub fn inputs() -> Vec<String> {
+    let Ok(midi) = MidiInput::new(NAME) else { return Vec::new() };
+    midi.ports().iter().filter_map(|p| midi.port_name(p).ok()).collect()
 }
 
 pub(crate) struct Output {
@@ -55,9 +61,11 @@ impl Output {
 
     #[cfg(windows)]
     fn open_own() -> Result<Self, String> {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Mutex;
         use std::time::{Duration, Instant};
-        static REFUSED: AtomicBool = AtomicBool::new(false);
+        /// The last failure. Asking Windows again can take a moment, so don't do it every second.
+        static FAILED: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+        const AGAIN: Duration = Duration::from_secs(15);
 
         let app_end = || Self::find(NAME, |port| port.contains(windows_port::APP_END));
         if let Some(output) = app_end()? {
@@ -68,27 +76,28 @@ impl Output {
         if let Some(output) = Self::find(NAME, made_by_hand)? {
             return Ok(output);
         }
-        let by_hand = "Create one named Vox2MIDI in loopMIDI or in Windows' MIDI settings.";
-        if !windows_port::available() {
-            return Err(format!("No MIDI port was found. {by_hand}"));
-        }
-        if !REFUSED.load(Ordering::Relaxed) {
-            match windows_port::create() {
-                Ok(()) => {
-                    // Windows lists the new port a moment later.
-                    let started = Instant::now();
-                    while started.elapsed() < Duration::from_secs(5) {
-                        if let Some(output) = app_end()? {
-                            return Ok(output);
-                        }
-                        std::thread::sleep(Duration::from_millis(100));
-                    }
-                }
-                // Asking again every second wouldn't change the answer.
-                Err(_) => REFUSED.store(true, Ordering::Relaxed),
+        let mut failed = FAILED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, problem)) = &*failed {
+            if at.elapsed() < AGAIN {
+                return Err(problem.clone());
             }
         }
-        Err(format!("Windows didn't create the MIDI port. {by_hand}"))
+        let problem = match windows_port::create() {
+            Ok(()) => {
+                // Windows lists the new port a moment later.
+                let started = Instant::now();
+                while started.elapsed() < Duration::from_secs(5) {
+                    if let Some(output) = app_end()? {
+                        return Ok(output);
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                "Windows made the MIDI port but doesn't list it. Restarting the computer may help.".into()
+            }
+            Err(problem) => format!("{problem} You can make one named Vox2MIDI in loopMIDI instead."),
+        };
+        *failed = Some((Instant::now(), problem.clone()));
+        Err(problem)
     }
 
     fn find(shown_as: &str, wanted: impl Fn(&str) -> bool) -> Result<Option<Self>, String> {

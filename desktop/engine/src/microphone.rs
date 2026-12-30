@@ -33,7 +33,7 @@ impl Listening {
     }
 }
 
-fn host() -> cpal::Host {
+pub(crate) fn host() -> cpal::Host {
     #[cfg(all(target_os = "linux", feature = "jack"))]
     if let Ok(host) = cpal::host_from_id(cpal::HostId::Jack) {
         return host;

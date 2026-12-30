@@ -10,10 +10,10 @@
   },
   "app": {
     "windows": [
-      { "title": "Vox2MIDI", "width": 1000, "height": 680, "minWidth": 720, "minHeight": 460, "backgroundColor": "#c9d0d0" }
+      { "title": "Vox2MIDI", "width": 1120, "height": 720, "minWidth": 880, "minHeight": 560, "backgroundColor": "#f8e8b4" }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
