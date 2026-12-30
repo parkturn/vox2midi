@@ -114,7 +114,7 @@ function Live({ go, listen, status, ownPort, preview }: Props) {
   useEffect(() => void (stuck && details().then(setFacts, (error) => setFacts(String(error)))), [stuck]);
   useEffect(() => listen((event) => event.type === "noteOn" && setSending(event.note)), [listen]);
 
-  if (ownPort !== "yes" && !status?.output) {
+  if (!status?.output && (ownPort !== "yes" || status?.outputProblem)) {
     const noPort = ownPort === "no";
     return (
       <>

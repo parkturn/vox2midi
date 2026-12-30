@@ -145,7 +145,8 @@ impl Worker {
         if let Some(instrument) = self.settings.sound.filter(|_| now >= self.check_sound) {
             self.check_sound = now + RETRY;
             let held = self.performer.as_ref().and_then(Performer::held);
-            if self.sound.is_none() || (held.is_none() && self.sound.as_ref().is_some_and(Sound::moved)) {
+            // Moving to another output waits for the note to end. A lost one is silent already.
+            if self.sound.as_ref().is_none_or(|sound| sound.lost() || (held.is_none() && sound.moved())) {
                 self.sound = None;
                 self.sound = Sound::open(instrument).ok();
                 // Join in on a note that is already being sung.

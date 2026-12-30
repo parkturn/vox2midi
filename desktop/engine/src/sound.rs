@@ -89,10 +89,14 @@ impl Sound {
         let _ = self.messages.push(message);
     }
 
-    /// Whether it has to be opened again, because the output was lost or another one is the
-    /// default now, for example after plugging in headphones.
+    /// Whether the output went away, so nothing can be heard until this is opened again.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    /// Whether the default output is another one now, for example because headphones were plugged in.
     pub fn moved(&self) -> bool {
-        self.lost.load(Ordering::Relaxed) || host().default_output_device().is_some_and(|device| id_of(&device) != self.device)
+        host().default_output_device().is_some_and(|device| id_of(&device) != self.device)
     }
 }
 
