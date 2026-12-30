@@ -101,6 +101,10 @@ impl Worker {
                 Ok(output) => {
                     let name = output.name.clone();
                     self.output = Some(output);
+                    // A note held since before the port was there never reached it. Let it start again.
+                    if let Some(performer) = &mut self.performer {
+                        performer.release(&mut |_| {}, &mut self.on_event);
+                    }
                     (Some(name), None)
                 }
                 Err(problem) => (None, Some(problem)),
