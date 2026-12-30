@@ -7,3 +7,8 @@ dist/
 .pytest_cache/
 .DS_Store
 *.mid
+node_modules/
+desktop/target/
+desktop/ui/dist/
+desktop/src-tauri/gen/
+desktop/src-tauri/windows-midi/

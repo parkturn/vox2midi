@@ -1,0 +1,6 @@
+[package]
+name = "vox2midi-core"
+description = "Pitch tracking and note decisions, with no audio, MIDI or window code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true

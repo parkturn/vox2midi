@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vox2MIDI listens to your voice and turns it into notes. The sound stays on this computer.</string>
+	<!-- Without this, macOS may slow the app down while Ableton covers its window. -->
+	<key>NSAppSleepDisabled</key>
+	<true/>
+</dict>
+</plist>
