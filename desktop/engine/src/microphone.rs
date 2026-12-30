@@ -79,6 +79,8 @@ pub(crate) fn open(
         let stream = match supported.sample_format() {
             SampleFormat::F32 => build::<f32>(&device, config, feed, on_lost.clone()),
             SampleFormat::I16 => build::<i16>(&device, config, feed, on_lost.clone()),
+            SampleFormat::F64 => build::<f64>(&device, config, feed, on_lost.clone()),
+            SampleFormat::I24 => build::<cpal::I24>(&device, config, feed, on_lost.clone()),
             SampleFormat::I32 => build::<i32>(&device, config, feed, on_lost.clone()),
             SampleFormat::U16 => build::<u16>(&device, config, feed, on_lost.clone()),
             other => return Err(format!("This microphone uses a sound format ({other}) that isn't supported yet.")),
