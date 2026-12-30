@@ -1,0 +1,44 @@
+:root {
+  --ink: #1a2426;
+  --muted: #465356;
+  --line: #8a9698;
+  color: var(--ink);
+  font: 600 15px "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body { margin: 0; }
+#root { isolation: isolate; }
+main { height: 100vh; display: flex; flex-direction: column; background: #eef1f1; }
+header { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding: 14px 20px 16px; }
+
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.label { font-size: 13px; font-weight: 400; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+
+.trigger {
+  font: inherit; color: inherit; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line); border-radius: 4px; background: #fff; text-align: left; width: 100%;
+}
+.value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chevron { width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); font-size: 0; }
+.positioner { z-index: 1; outline: 0; }
+.popup {
+  min-width: var(--anchor-width); max-height: min(340px, var(--available-height)); overflow-y: auto; box-sizing: border-box;
+  padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 12px 28px -12px rgba(20, 34, 38, .5);
+}
+.item { padding: 9px 10px; border-radius: 3px; outline: 0; }
+.item[data-highlighted] { background: #dfe5e5; }
+.item[data-selected] { background: var(--ink); color: #fff; }
+
+.slider { min-height: 44px; display: flex; align-items: center; gap: 14px; }
+.control { flex: 1; display: flex; align-items: center; min-height: 44px; }
+.track { width: 100%; height: 4px; border-radius: 2px; background: var(--line); }
+.thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); }
+
+.trigger:focus-visible, .thumb:has(:focus-visible) { outline: 3px solid #0b5fa5; outline-offset: 2px; }
+
+section { position: relative; flex: 1; min-height: 0; background: #c9d0d0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.problems { position: absolute; left: 20px; bottom: 20px; right: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.problems p { margin: 0; padding: 12px 16px; max-width: 60ch; background: #fff; border-radius: 4px; line-height: 1.4; }

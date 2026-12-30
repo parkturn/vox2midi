@@ -1,0 +1,17 @@
+[package]
+name = "vox2midi"
+description = "Your voice, translated into MIDI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+jack = ["vox2midi-engine/jack"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+vox2midi-engine = { path = "../engine" }
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }

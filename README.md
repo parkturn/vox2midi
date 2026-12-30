@@ -4,6 +4,8 @@ A cross-platform desktop prototype that listens to a microphone, estimates a mon
 
 This is an MVP foundation, not a production-ready polyphonic transcription system.
 
+The next version, in Rust and Tauri, is being built in [desktop/](desktop/README.md). This Python app stays until that one can replace it.
+
 ## Features
 
 - Cross-platform Python desktop UI (macOS and Windows; Linux may also work).

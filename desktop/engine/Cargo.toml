@@ -1,0 +1,21 @@
+[package]
+name = "vox2midi-engine"
+description = "Microphone in, MIDI out: runs the detector live, with no window code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+# Linux only: use JACK for audio and MIDI. Lets the app be tested without hardware.
+jack = ["cpal/jack", "midir/jack"]
+
+[dependencies]
+vox2midi-core = { path = "../core" }
+cpal = "0.18"
+midir = "0.11"
+rtrb = "0.3"
+serde = { version = "1", features = ["derive"] }
+thread-priority = "3"
+
+[dev-dependencies]
+serde_json = "1"

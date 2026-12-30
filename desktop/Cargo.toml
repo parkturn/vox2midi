@@ -1,0 +1,16 @@
+[workspace]
+members = ["core", "engine", "src-tauri"]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+# The detector runs live, so keep it fast in development builds too.
+[profile.dev.package.vox2midi-core]
+opt-level = 3

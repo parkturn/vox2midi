@@ -1,0 +1,38 @@
+# Vox2MIDI desktop (Rust and Tauri)
+
+The next version of Vox2MIDI, built beside the Python app until it can replace it. It is a live MIDI controller: hum, and the notes play and record in Ableton Live.
+
+It listens as soon as it opens. The red line is your voice, and the dark blocks are the notes that were sent.
+
+## Use it with Ableton Live
+
+1. Open Vox2MIDI and Live.
+2. In Live, open **Settings → Link, Tempo & MIDI** and turn on **Track** for the **Vox2MIDI** input.
+3. Arm a MIDI track that has an instrument on it, and hum.
+
+On a Mac the app creates the Vox2MIDI port itself, so the IAC Driver isn't needed. On Windows, first create a port named `Vox2MIDI` in loopMIDI.
+
+## Run it from source
+
+You need [Rust](https://rustup.rs) 1.88 or newer, Node 22 or newer, and [Tauri's system requirements](https://tauri.app/start/prerequisites/). On Linux also install `libasound2-dev`.
+
+```bash
+cd desktop
+npm install
+npm run tauri dev      # run
+npm run tauri build    # make an installer
+cargo test
+```
+
+## Layout
+
+- `core/`: pitch tracking and note decisions. No audio, MIDI or window code, so a plugin could use it too.
+- `engine/`: microphone in, MIDI out. The driver's callback only copies samples. A separate thread finds notes, sends MIDI, and only then tells the window.
+- `src-tauri/`: the window and the commands it can call.
+- `ui/`: the interface, in React with Base UI. The voice display is a custom canvas.
+
+## Check the detector against the Python app
+
+`cargo run --release -p vox2midi-core --example frames -- 44100 45 < audio.f32` prints each frame's pitch, level and note change for raw 32-bit float mono audio.
+
+To run the app without audio hardware on Linux, start `jackd -r -d dummy` and build with `--features jack`.
