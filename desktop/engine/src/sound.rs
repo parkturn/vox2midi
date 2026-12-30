@@ -2,10 +2,12 @@
 
 use crate::microphone::host;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
+use cpal::{BufferSize, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 const BUFFER: u32 = 256;
 
@@ -46,6 +48,7 @@ pub(crate) struct Sound {
     _stream: cpal::Stream,
     messages: Producer<[u8; 3]>,
     device: String,
+    lost: Arc<AtomicBool>,
 }
 
 impl Sound {
@@ -62,18 +65,19 @@ impl Sound {
         for size in sizes {
             config.buffer_size = size;
             let (messages, inbox) = RingBuffer::new(64);
+            let lost = Arc::new(AtomicBool::new(false));
             let synth = Synth::new(config.sample_rate as f32, instrument);
             let stream = match supported.sample_format() {
-                SampleFormat::F32 => build::<f32>(&device, config, synth, inbox),
-                SampleFormat::I16 => build::<i16>(&device, config, synth, inbox),
-                SampleFormat::I24 => build::<cpal::I24>(&device, config, synth, inbox),
-                SampleFormat::I32 => build::<i32>(&device, config, synth, inbox),
-                SampleFormat::F64 => build::<f64>(&device, config, synth, inbox),
-                SampleFormat::U16 => build::<u16>(&device, config, synth, inbox),
+                SampleFormat::F32 => build::<f32>(&device, config, synth, inbox, lost.clone()),
+                SampleFormat::I16 => build::<i16>(&device, config, synth, inbox, lost.clone()),
+                SampleFormat::I24 => build::<cpal::I24>(&device, config, synth, inbox, lost.clone()),
+                SampleFormat::I32 => build::<i32>(&device, config, synth, inbox, lost.clone()),
+                SampleFormat::F64 => build::<f64>(&device, config, synth, inbox, lost.clone()),
+                SampleFormat::U16 => build::<u16>(&device, config, synth, inbox, lost.clone()),
                 other => return Err(format!("Sound format {other} isn't supported.")),
             };
             match stream.and_then(|s| s.play().map(|()| s)) {
-                Ok(stream) => return Ok(Self { _stream: stream, messages, device: id_of(&device) }),
+                Ok(stream) => return Ok(Self { _stream: stream, messages, device: id_of(&device), lost }),
                 Err(error) => problem = error.to_string(),
             }
         }
@@ -85,9 +89,10 @@ impl Sound {
         let _ = self.messages.push(message);
     }
 
-    /// Whether the default output is another one now, for example because headphones were plugged in.
+    /// Whether it has to be opened again, because the output was lost or another one is the
+    /// default now, for example after plugging in headphones.
     pub fn moved(&self) -> bool {
-        host().default_output_device().is_some_and(|device| id_of(&device) != self.device)
+        self.lost.load(Ordering::Relaxed) || host().default_output_device().is_some_and(|device| id_of(&device) != self.device)
     }
 }
 
@@ -95,7 +100,7 @@ fn id_of(device: &cpal::Device) -> String {
     device.id().map(|id| id.to_string()).unwrap_or_default()
 }
 
-fn build<T>(device: &cpal::Device, config: StreamConfig, mut synth: Synth, mut inbox: Consumer<[u8; 3]>) -> Result<cpal::Stream, cpal::Error>
+fn build<T>(device: &cpal::Device, config: StreamConfig, mut synth: Synth, mut inbox: Consumer<[u8; 3]>, lost: Arc<AtomicBool>) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample + FromSample<f32>,
 {
@@ -110,7 +115,12 @@ where
                 frame.fill(T::from_sample_(synth.next()));
             }
         },
-        |_| {},
+        move |error: cpal::Error| {
+            // Others, such as a short dropout, leave the stream running.
+            if matches!(error.kind(), ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated | ErrorKind::HostUnavailable) {
+                lost.store(true, Ordering::Relaxed);
+            }
+        },
         None,
     )
 }
