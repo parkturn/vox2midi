@@ -27,6 +27,7 @@ jobs:
             files: desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
             name: Windows
+            args: --config src-tauri/windows-midi.conf.json
             files: desktop/target/release/bundle/nsis/*.exe
           - os: ubuntu-24.04
             name: Linux
@@ -53,9 +54,39 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libasound2-dev librsvg2-dev
       - run: npm ci
       - run: cargo test -p vox2midi-core -p vox2midi-engine
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./get-windows-midi.ps1 x64 src-tauri/windows-midi
       - run: npm run tauri build -- ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:
           name: Vox2MIDI-${{ matrix.name }}
           path: ${{ matrix.files }}
           if-no-files-found: error
+
+  # The Windows Server machine above has no MIDI service. This one is Windows 11.
+  windows-port:
+    name: Windows MIDI port
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - run: Start-Service midisrv
+      - name: Play notes through the app's own port
+        env:
+          VOX2MIDI_REQUIRE_OWN_PORT: "1"
+        run: |
+          $built = cargo test -p vox2midi-engine --lib --no-run --message-format=json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $test = ($built | ConvertFrom-Json | Where-Object { $_.executable }).executable
+          ./get-windows-midi.ps1 arm64 (Split-Path $test)
+          & $test --nocapture
+          exit $LASTEXITCODE

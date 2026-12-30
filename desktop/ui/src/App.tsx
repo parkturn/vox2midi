@@ -21,7 +21,7 @@ export function App() {
   const [settings, setSettings] = useState(savedSettings);
   const [status, setStatus] = useState<Status | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [devices, setDevices] = useState<Devices>({ microphones: [], outputs: [], hasOwnPort: true });
+  const [devices, setDevices] = useState<Devices>({ microphones: [], outputs: [], ownPort: "yes" });
   const onStage = useRef<(event: EngineEvent) => void>(() => {});
 
   const listen = useCallback((onEvent: (event: EngineEvent) => void) => {
@@ -50,7 +50,7 @@ export function App() {
   if (settings.microphone && !microphones.some((m) => m.id === settings.microphone))
     microphones.push({ id: settings.microphone, name: "Not connected" });
   const outputs = [
-    { id: AUTOMATIC, name: devices.hasOwnPort ? "Vox2MIDI port" : "First loopMIDI port" },
+    { id: AUTOMATIC, name: devices.ownPort === "no" ? "First loopMIDI port" : "Vox2MIDI port" },
     ...devices.outputs.map((name) => ({ id: name, name })),
   ];
   if (settings.output && !devices.outputs.includes(settings.output))
@@ -94,6 +94,8 @@ export function App() {
         />
         <Picker
           label="Plays in"
+          // Microsoft asks apps to say so while its MIDI API is a preview.
+          detail={devices.ownPort === "preview" && !settings.output ? "Microsoft preview" : undefined}
           options={outputs}
           value={settings.output ?? AUTOMATIC}
           onChange={(id) => change({ output: id || null })}

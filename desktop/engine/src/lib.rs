@@ -7,6 +7,8 @@
 mod microphone;
 mod midi;
 mod performer;
+#[cfg(windows)]
+mod windows_port;
 mod worker;
 
 use serde::{Deserialize, Serialize};
@@ -15,15 +17,15 @@ use std::thread::JoinHandle;
 use vox2midi_core::{NoteSettings, Scale};
 
 pub use microphone::{microphones, Microphone};
-pub use midi::{outputs, HAS_OWN_PORT};
+pub use midi::{outputs, own_port, OwnPort};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     /// Id of the microphone, or None for the system default.
     pub microphone: Option<String>,
-    /// Name of a MIDI port. None is Vox2MIDI's own port, or on Windows, where apps
-    /// can't create ports, the first loopback port found.
+    /// Name of a MIDI port. None is Vox2MIDI's own port, or where Windows can't create
+    /// one, the first loopback port found.
     pub output: Option<String>,
     /// Pitch class of the key, 0 = C.
     pub key: u8,

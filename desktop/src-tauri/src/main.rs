@@ -5,7 +5,7 @@ use serde::Serialize;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::ipc::Channel;
 use tauri::{Manager, RunEvent, State};
-use vox2midi_engine::{Engine, Event, Microphone, Settings};
+use vox2midi_engine::{Engine, Event, Microphone, OwnPort, Settings};
 
 #[derive(Default)]
 struct Running(Mutex<Option<Engine>>);
@@ -21,7 +21,7 @@ impl Running {
 struct Devices {
     microphones: Vec<Microphone>,
     outputs: Vec<String>,
-    has_own_port: bool,
+    own_port: OwnPort,
 }
 
 /// Starts listening, or starts over when the page reloads.
@@ -45,7 +45,7 @@ fn devices() -> Devices {
     Devices {
         microphones: vox2midi_engine::microphones(),
         outputs: vox2midi_engine::outputs(),
-        has_own_port: vox2midi_engine::HAS_OWN_PORT,
+        own_port: vox2midi_engine::own_port(),
     }
 }
 

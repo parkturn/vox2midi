@@ -3703,6 +3703,8 @@ dependencies = [
  "serde_json",
  "thread-priority",
  "vox2midi-core",
+ "windows-core",
+ "windows-version",
 ]
 
 [[package]]

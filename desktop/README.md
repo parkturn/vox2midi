@@ -10,7 +10,9 @@ It listens as soon as it opens. The red line is your voice, and the dark blocks 
 2. In Live, open **Settings → Link, Tempo & MIDI** and turn on **Track** for the **Vox2MIDI** input.
 3. Arm a MIDI track that has an instrument on it, and hum.
 
-On a Mac the app creates the Vox2MIDI port itself, so the IAC Driver isn't needed. On Windows, first create a port named `Vox2MIDI` in loopMIDI.
+On a Mac, and on Windows 11 25H2 or newer, the app creates the Vox2MIDI port itself. On older Windows, first create a port named `Vox2MIDI` in loopMIDI.
+
+**Preview:** on Windows, the port relies on a preview of Microsoft's Windows MIDI Services API, which the installer includes until it is part of Windows. Windows lists a second port, `Vox2MIDI App Side`, which is the end the app plays into. Leave that one off in Live.
 
 ## Run it from source
 
@@ -20,9 +22,11 @@ You need [Rust](https://rustup.rs) 1.88 or newer, Node 22 or newer, and [Tauri's
 cd desktop
 npm install
 npm run tauri dev      # run
-npm run tauri build    # make an installer
+npm run tauri build    # make an installer (the workflow in .github shows the extra Windows step)
 cargo test
 ```
+
+To let a Windows development build create its own port, run `./get-windows-midi.ps1 x64 target/debug` first.
 
 ## Layout
 

@@ -28,7 +28,7 @@ export type EngineEvent =
 export type Devices = {
   microphones: { id: string; name: string }[];
   outputs: string[];
-  hasOwnPort: boolean;
+  ownPort: "yes" | "preview" | "no";
 };
 
 export function start(settings: Settings, onEvent: (event: EngineEvent) => void) {
