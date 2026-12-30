@@ -75,7 +75,7 @@ pub(crate) fn open(
         config.buffer_size = size;
         let (producer, samples) = RingBuffer::new(config.sample_rate as usize);
         let delay_us = Arc::new(AtomicU32::new(0));
-        let feed = Feed { producer, worker: worker.clone(), delay_us: delay_us.clone(), channels: config.channels.into() };
+        let feed = Feed { producer, worker: worker.clone(), delay_us: delay_us.clone(), channels: config.channels.into(), inputs: LouderInput::default() };
         let stream = match supported.sample_format() {
             SampleFormat::F32 => build::<f32>(&device, config, feed, on_lost.clone()),
             SampleFormat::I16 => build::<i16>(&device, config, feed, on_lost.clone()),
@@ -101,6 +101,32 @@ struct Feed {
     worker: Thread,
     delay_us: Arc<AtomicU32>,
     channels: usize,
+    inputs: LouderInput,
+}
+
+/// Follows whichever of the first two inputs has the singer, since audio interfaces often
+/// have the microphone in input 2. Later inputs can carry the computer's own playback.
+#[derive(Default)]
+struct LouderInput {
+    power: [f32; 2],
+    current: usize,
+}
+
+impl LouderInput {
+    fn choose(&mut self, frames: impl Iterator<Item = [f32; 2]>) -> usize {
+        for frame in frames {
+            for (power, x) in self.power.iter_mut().zip(frame) {
+                // Averages over about 1000 samples (20 ms).
+                *power += (x * x - *power) * 0.001;
+            }
+        }
+        // Only a clear difference (10 dB) switches, so a stereo microphone stays on one side.
+        let other = 1 - self.current;
+        if self.power[other] > 1e-6 && self.power[other] > 10.0 * self.power[self.current] {
+            self.current = other;
+        }
+        self.current
+    }
 }
 
 fn build<T>(
@@ -116,9 +142,11 @@ where
     device.build_input_stream(
         config,
         move |data: &[T], info: &cpal::InputCallbackInfo| {
-            for sample in data.iter().step_by(feed.channels) {
+            let samples = || data.chunks_exact(feed.channels).map(|f| [0, 1].map(|c| f.get(c).map_or(0.0, |s| f32::from_sample_(*s))));
+            let input = feed.inputs.choose(samples());
+            for frame in samples() {
                 // When the worker is a full second behind, losing audio is all that's left.
-                let _ = feed.producer.push(f32::from_sample_(*sample));
+                let _ = feed.producer.push(frame[input]);
             }
             let at = info.timestamp();
             let delay = at.callback.saturating_duration_since(at.capture).as_micros();
@@ -142,5 +170,21 @@ fn explain(error: cpal::Error) -> String {
         }
         ErrorKind::DeviceBusy => "Another app is using this microphone.".into(),
         _ => format!("The microphone could not be opened. {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn follows_the_input_with_the_singer() {
+        let hum = |a: f32, b: f32| (0..4800).map(move |n| (n as f32 * 0.03).sin()).map(move |x| [a * x, b * x]);
+        let mut inputs = LouderInput::default();
+        assert_eq!(inputs.choose(hum(0.0, 0.0)), 0);
+        assert_eq!(inputs.choose(hum(0.04, 0.05)), 0);
+        assert_eq!(inputs.choose(hum(0.0001, 0.05)), 1);
+        assert_eq!(inputs.choose(hum(0.0, 0.0)), 1);
+        assert_eq!(inputs.choose(hum(0.05, 0.0001)), 0);
     }
 }
