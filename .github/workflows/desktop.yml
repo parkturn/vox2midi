@@ -90,3 +90,25 @@ jobs:
           ./get-windows-midi.ps1 arm64 (Split-Path $test)
           & $test --nocapture
           exit $LASTEXITCODE
+
+  # Older Windows must not get Microsoft's preview, and the server machine counts as older.
+  windows-install:
+    name: Windows installer (${{ matrix.os }})
+    needs: build
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vox2MIDI-Windows
+          path: installer
+      - if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: Start-Service midisrv
+      - shell: pwsh
+        run: ./desktop/check-windows-install.ps1 (Get-ChildItem installer -Recurse -Filter *.exe).FullName

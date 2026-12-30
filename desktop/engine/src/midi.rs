@@ -123,9 +123,6 @@ mod tests {
         }
         println!("build {}", windows_version::OsVersion::current().build);
         assert_eq!(own_port(), OwnPort::Preview);
-        if let Err(problem) = windows_port::create() {
-            println!("create: {problem}");
-        }
         let mut output = Output::open(None).unwrap();
 
         let input = midir::MidiInput::new("test").unwrap();
