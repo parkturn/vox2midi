@@ -101,7 +101,7 @@ export class Scene {
 
     g.save();
     g.beginPath();
-    g.rect(left, 0, w, h);
+    g.rect(left, 0, w, small ? h : bottom + lane); // a misheard low pitch stays out of the controls
     g.clip();
     const thick = small ? 5 : Math.max(8, lane - 3);
     g.fillStyle = INK;

@@ -68,6 +68,8 @@ impl Sound {
                 SampleFormat::I16 => build::<i16>(&device, config, synth, inbox),
                 SampleFormat::I24 => build::<cpal::I24>(&device, config, synth, inbox),
                 SampleFormat::I32 => build::<i32>(&device, config, synth, inbox),
+                SampleFormat::F64 => build::<f64>(&device, config, synth, inbox),
+                SampleFormat::U16 => build::<u16>(&device, config, synth, inbox),
                 other => return Err(format!("Sound format {other} isn't supported.")),
             };
             match stream.and_then(|s| s.play().map(|()| s)) {
